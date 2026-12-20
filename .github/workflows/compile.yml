@@ -1,0 +1,13 @@
+name: Compile ESP32-C3
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/compile-sketches@v1
+        with:
+          fqbn: esp32:esp32:esp32c3
+          libraries: |
+            U8g2
+          enable-bin-artifact: true
