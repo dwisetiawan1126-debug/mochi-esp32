@@ -20,8 +20,7 @@ jobs:
         run: |
           arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir ./build .
       - name: Buat Release
-        uses: softprops/action-gh-release@v2
-        with:
+        uses: softprops/action-gh-release@v
           tag_name: "v1.0-${{ github.run_number }}"
           name: "Firmware Mochi ${{ github.run_number }}"
           files: "./build/*.bin"
