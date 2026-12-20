@@ -7,20 +7,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Arduino CLI
-        uses: arduino/setup-arduino-cli@v2
-      - name: Install ESP32 & U8g2
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 dan U8g2
         run: |
+          HOST="espressif.github.io"
           arduino-cli config init
-          arduino-cli config add board_manager.additional_urls https://github.io
+          arduino-cli config add board_manager.additional_urls "https://${HOST}/arduino-esp32/package_esp32_index.json"
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
           arduino-cli lib install "U8g2"
-      - name: Compile to BIN
+      - name: Compile ke BIN
         run: |
           arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir ./build .
-      - name: Buat Release
-        uses: softprops/action-gh-release@v
-          tag_name: "v1.0-${{ github.run_number }}"
-          name: "Firmware Mochi ${{ github.run_number }}"
-          files: "./build/*.bin"
+      - name: Buat Release BIN
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v1.${{ github.run_number }}" ./build/*.bin --title "Firmware Mochi #${{ github.run_number }}" --notes "Siap flash"
