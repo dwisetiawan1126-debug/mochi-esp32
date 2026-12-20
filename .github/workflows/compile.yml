@@ -5,9 +5,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: arduino/compile-sketches@v1
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 & U8g2
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install "U8g2"
+      - name: Compile to BIN
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir ./build .
+      - name: Upload BIN File
+        uses: actions/upload-artifact@v4
         with:
-          fqbn: esp32:esp32:esp32c3
-          libraries: |
-            U8g2
-          enable-bin-artifact: true
+          name: firmware-esp32c3
+          path: ./build/*.bin
+
