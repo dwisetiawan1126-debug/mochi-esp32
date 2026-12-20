@@ -1,4 +1,4 @@
- name: Compile ESP32-C3
+name: Compile ESP32-C3
 on: [push]
 permissions:
   contents: write
@@ -19,9 +19,9 @@ jobs:
       - name: Compile to BIN
         run: |
           arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir ./build .
-      - name: Buat Release & Lampirkan BIN
+      - name: Buat Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0-${{ github.run_number }}
-          name: Firmware Mochi #${{ github.run_number }}
-          files: ./build/*.bin
+          tag_name: "v1.0-${{ github.run_number }}"
+          name: "Firmware Mochi ${{ github.run_number }}"
+          files: "./build/*.bin"
