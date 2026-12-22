@@ -8,7 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: arduino/setup-arduino-cli@v2
-      - name: Install ESP32 dan U8g2
+      - name: Install ESP32 dan Library
         run: |
           HOST="espressif.github.io"
           arduino-cli config init
@@ -16,6 +16,9 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
           arduino-cli lib install "U8g2"
+          arduino-cli lib install "ChronosESP32"
+          arduino-cli lib install "NimBLE-Arduino"
+          arduino-cli lib install "ESP32Time"
       - name: Compile ke BIN
         run: |
           arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir ./build .
@@ -23,10 +26,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v1.${{ github.run_number }}" ./build/*.bin --title "Firmware Mochi #${{ github.run_number }}" --notes "Siap flash"- name: Install Libraries
-  run: |
-    arduino-cli lib install "U8g2"
-    arduino-cli lib install "ChronosESP32"
-    arduino-cli lib install "NimBLE-Arduino"
-    arduino-cli lib install "ESP32Time"
-
+          gh release create "v1.${{ github.run_number }}" ./build/*.bin --title "Firmware Mochi #${{ github.run_number }}" --notes "Siap flash"
