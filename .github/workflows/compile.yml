@@ -23,4 +23,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v1.${{ github.run_number }}" ./build/*.bin --title "Firmware Mochi #${{ github.run_number }}" --notes "Siap flash"
+          gh release create "v1.${{ github.run_number }}" ./build/*.bin --title "Firmware Mochi #${{ github.run_number }}" --notes "Siap flash"- name: Install Libraries
+  run: |
+    arduino-cli lib install "U8g2"
+    arduino-cli lib install "ChronosESP32"
+    arduino-cli lib install "NimBLE-Arduino"
+    arduino-cli lib install "ESP32Time"
+
