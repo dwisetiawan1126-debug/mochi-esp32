@@ -2,6 +2,7 @@
 #include <U8g2lib.h>
 #include <Preferences.h>
 #include <ChronosESP32.h>
+#include <esp_bt.h> // Library kontrol daya Bluetooth
 
 // Inisialisasi layar OLED 128x64 (SCL = GPIO 9, SDA = GPIO 8)
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 9, /* data=*/ 8);
@@ -73,6 +74,9 @@ const unsigned char logo_ds_bits[] U8X8_PROGMEM = {
 };
 
 void setup() {
+  // === MODE ADEM & HEMAT DAYA ===
+  setCpuFrequencyMhz(80); // Turunkan kecepatan CPU dari 160MHz ke 80MHz
+  
   pinMode(PIN_SENTUH, INPUT);
   analogReadResolution(12);
   
@@ -86,6 +90,11 @@ void setup() {
 
   watch.begin();
   watch.setBattery(80);
+  
+  // Turunkan daya pancar sinyal Bluetooth agar chip lebih dingin
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_N0);
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_N0);
+  esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_SCAN, ESP_PWR_LVL_N0);
 
   animasiOpeningLogo();
   waktuGantiEkspresi = millis();
