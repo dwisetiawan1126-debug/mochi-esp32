@@ -20,17 +20,19 @@ jobs:
 
       - name: Install ESP32 Core & Libraries
         run: |
-          arduino-cli core update-index --additional-urls https://githubusercontent.com
-          arduino-cli core install esp32:esp32 --additional-urls https://githubusercontent.com
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli lib install "U8g2" "ChronosESP32" "NimBLE-Arduino" "ESP32Time"
 
-      - name: Compile Sketch
+      - name: Prepare & Compile Sketch
         run: |
-          mkdir -p build
+          mkdir -p sketch_build build
+          INO_FILE=$(find . -maxdepth 2 -name "*.ino" | head -n 1)
+          cp "$INO_FILE" sketch_build/sketch_build.ino
           arduino-cli compile \
             --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=default \
             --output-dir build \
-            .
+            sketch_build/sketch_build.ino
 
       - name: Create Release & Upload BIN Files
         uses: softprops/action-gh-release@v2
