@@ -1,15 +1,18 @@
-name: Compile ESP32-C3 Mochi Firmware
+name: Compile ESP32-C3 Mochi Display
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Arduino CLI
@@ -17,30 +20,22 @@ jobs:
 
       - name: Install ESP32 Core & Libraries
         run: |
-          arduino-cli config init
-          arduino-cli config set board_manager.additional_urls https://github.io
-          arduino-cli core update-index
-          arduino-cli core install esp32:esp32
-          arduino-cli lib install "U8g2"
-          arduino-cli lib install "ChronosESP32"
-          arduino-cli lib install "NimBLE-Arduino"
-          arduino-cli lib install "ESP32Time"
+          arduino-cli core update-index --additional-urls https://githubusercontent.com
+          arduino-cli core install esp32:esp32 --additional-urls https://githubusercontent.com
+          arduino-cli lib install "U8g2" "ChronosESP32" "NimBLE-Arduino" "ESP32Time"
 
-      - name: Compile Sketch to Merged BIN
+      - name: Compile Sketch
         run: |
-          SKETCH_FILE=$(find . -maxdepth 2 -name "*.ino" | head -n 1)
-          SKETCH_DIR=$(dirname "$SKETCH_FILE")
-          echo "Compiling $SKETCH_FILE in $SKETCH_DIR..."
+          mkdir -p build
           arduino-cli compile \
-            --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc \
-            --build-property "build.extra_flags=-DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1" \
-            --export-binaries \
-            "$SKETCH_DIR"
+            --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=default \
+            --output-dir build \
+            .
 
-      - name: Upload Firmware Artifact
-        uses: actions/upload-artifact@v4
+      - name: Create Release & Upload BIN Files
+        uses: softprops/action-gh-release@v2
         with:
-          name: mochi-esp32c3-firmware
-          path: |
-            **/*.merged.bin
-            **/*.bin
+          tag_name: v1.${{ github.run_number }}
+          name: Mochi Display Firmware v1.${{ github.run_number }}
+          files: |
+            build/*.bin
