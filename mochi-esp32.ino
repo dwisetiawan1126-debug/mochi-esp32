@@ -19,10 +19,13 @@ int adcKosong = 2050;
 float adcHalus = 1000;
 int persenBensin = 80;
 
-// Pengaturan 4 Ekspresi: 0=Senang, 1=Marah, 2=Menangis, 3=Tidur
+// Pengaturan 4 Ekspresi Otomatis: 0=Normal, 1=Penasaran, 2=Menangis, 3=Tidur
 const int TOTAL_EKSPRESI = 4;
 int gayaEkspresi = 0;
+
+// Logika Elus Bergantian (Senang <-> Marah)
 bool sedangDielus = false;
+bool modeElusMarah = false; // false = Elus Senang, true = Elus Marah
 bool baruSajaKalibrasi = false;
 unsigned long waktuMulaiSentuh = 0;
 bool statusSentuhSebelumnya = LOW;
@@ -31,7 +34,7 @@ unsigned long waktuKedipTerakhir = 0;
 bool sedangBerkedip = false;
 unsigned long waktuGantiEkspresi = 0;
 
-// Bitmap Logo Pembuka DS Persis Gambar (90 x 34 piksel)
+// Bitmap Logo Pembuka DS (90 x 34 piksel)
 const unsigned char logo_ds_bits[] U8X8_PROGMEM = {
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -99,7 +102,10 @@ void loop() {
   persenBensin = map((int)adcHalus, adcKosong, adcPenuh, 0, 100);
   persenBensin = constrain(persenBensin, 0, 100);
 
-  // 2. BACA SENSOR SENTUH (TAP = GANTI WAJAH, TAHAN = ELUS, TAHAN 3 DETIK = KALIBRASI)
+  // 2. BACA SENSOR SENTUH
+  // - Tap singkat: Ganti ekspresi mata
+  // - Tahan (Elus): Bergantian Senang -> Marah -> Senang -> Marah
+  // - Tahan 3.5 detik: Kalibrasi bensin penuh
   bool statusSentuh = digitalRead(PIN_SENTUH);
 
   if (statusSentuh == HIGH && statusSentuhSebelumnya == LOW) {
@@ -109,7 +115,7 @@ void loop() {
   else if (statusSentuh == HIGH && statusSentuhSebelumnya == HIGH) {
     unsigned long durasiTahan = sekarang - waktuMulaiSentuh;
 
-    if (durasiTahan >= 3000 && !baruSajaKalibrasi) {
+    if (durasiTahan >= 3500 && !baruSajaKalibrasi) {
       adcPenuh = (int)adcHalus;
       adcKosong = adcPenuh + 1690; 
 
@@ -120,12 +126,16 @@ void loop() {
       sedangDielus = false;
       tampilkanNotifKalibrasi();
     } 
-    else if (durasiTahan > 350 && !baruSajaKalibrasi) {
+    else if (durasiTahan > 300 && !baruSajaKalibrasi) {
       sedangDielus = true;
     }
   } 
   else if (statusSentuh == LOW && statusSentuhSebelumnya == HIGH) {
-    if (!sedangDielus && !baruSajaKalibrasi) {
+    if (sedangDielus && !baruSajaKalibrasi) {
+      // Balikkan status elus untuk sentuhan berikutnya (Senang <-> Marah)
+      modeElusMarah = !modeElusMarah;
+    } 
+    else if (!sedangDielus && !baruSajaKalibrasi) {
       gayaEkspresi = (gayaEkspresi + 1) % TOTAL_EKSPRESI;
       waktuGantiEkspresi = sekarang;
     }
@@ -133,18 +143,18 @@ void loop() {
   }
   statusSentuhSebelumnya = statusSentuh;
 
-  // 3. GANTI EKSPRESI OTOMATIS SETIAP 5 DETIK (5000 ms)
-  if (!sedangDielus && persenBensin > 15 && (sekarang - waktuGantiEkspresi >= 5000)) {
+  // 3. GANTI EKSPRESI OTOMATIS SETIAP 7 DETIK
+  if (!sedangDielus && persenBensin > 15 && (sekarang - waktuGantiEkspresi >= 7000)) {
     gayaEkspresi = (gayaEkspresi + 1) % TOTAL_EKSPRESI;
     waktuGantiEkspresi = sekarang;
   }
 
   // 4. LOGIKA KEDIP MATA OTOMATIS
   if (!sedangDielus && persenBensin > 15) {
-    if (!sedangBerkedip && (sekarang - waktuKedipTerakhir > 3200)) {
+    if (!sedangBerkedip && (sekarang - waktuKedipTerakhir > 3000)) {
       sedangBerkedip = true;
       waktuKedipTerakhir = sekarang;
-    } else if (sedangBerkedip && (sekarang - waktuKedipTerakhir > 160)) {
+    } else if (sedangBerkedip && (sekarang - waktuKedipTerakhir > 150)) {
       sedangBerkedip = false;
       waktuKedipTerakhir = sekarang;
     }
@@ -157,13 +167,14 @@ void loop() {
   if (nav.active && !sedangDielus) {
     gambarNavigasiMaps(nav);
   } else {
-    gambarWajahMochiLucu(sekarang);
+    gambarMataRobotRubell(sekarang);
   }
   gambarBarBensinModern();
   u8g2.sendBuffer();
   
   delay(20);
-}// 1. TAMPILAN NAVIGASI GOOGLE MAPS (LEBIH JELAS & MUDAH DIBACA)
+}
+// 1. TAMPILAN NAVIGASI GOOGLE MAPS
 void gambarNavigasiMaps(Navigation nav) {
   u8g2.drawRFrame(1, 1, 48, 48, 3);
   if (nav.hasIcon) {
@@ -173,7 +184,6 @@ void gambarNavigasiMaps(Navigation nav) {
     u8g2.drawStr(13, 29, "MAPS");
   }
 
-  // Angka jarak ke belokan berikutnya (huruf besar & tebal)
   String jarak = nav.distance.length() > 0 ? nav.distance : nav.title;
   if (jarak.length() <= 6) {
     u8g2.setFont(u8g2_font_helvB14_tr);
@@ -185,7 +195,6 @@ void gambarNavigasiMaps(Navigation nav) {
 
   u8g2.drawHLine(53, 19, 73);
 
-  // Nama jalan / instruksi belokan (2 baris rapi)
   u8g2.setFont(u8g2_font_6x10_tr);
   String arah = nav.directions.length() > 0 ? nav.directions : "Ikuti rute";
   
@@ -194,40 +203,40 @@ void gambarNavigasiMaps(Navigation nav) {
     u8g2.drawStr(53, 40, arah.substring(12, 24).c_str());
   }
 
-  // Waktu tiba (ETA)
   if (nav.eta.length() > 0) {
     u8g2.setFont(u8g2_font_5x8_tr);
     u8g2.drawStr(53, 49, ("Tiba " + nav.eta).c_str());
   }
 }
 
-// 2. ANIMASI OPENING LOGO DS
+// 2. ANIMASI OPENING LOGO DS (DURASI LEBIH LAMA & HALUS)
 void animasiOpeningLogo() {
-  for (int yPos = 64; yPos >= 11; yPos -= 4) {
+  for (int yPos = 64; yPos >= 10; yPos -= 2) {
     u8g2.clearBuffer();
     u8g2.drawXBMP(19, yPos, 90, 34, logo_ds_bits);
-    u8g2.sendBuffer();
-    delay(15);
-  }
-
-  for (int w = 0; w <= 90; w += 6) {
-    u8g2.clearBuffer();
-    u8g2.drawXBMP(19, 11, 90, 34, logo_ds_bits);
-    u8g2.drawRFrame(19, 50, 90, 5, 2);
-    u8g2.drawBox(20, 51, w > 88 ? 88 : w, 3);
     u8g2.sendBuffer();
     delay(25);
   }
 
-  delay(800);
+  for (int w = 0; w <= 90; w += 3) {
+    u8g2.clearBuffer();
+    u8g2.drawXBMP(19, 10, 90, 34, logo_ds_bits);
+    u8g2.drawRFrame(19, 50, 90, 5, 2);
+    u8g2.drawBox(20, 51, w > 88 ? 88 : w, 3);
+    u8g2.sendBuffer();
+    delay(45);
+  }
 
-  for (int h = 0; h <= 32; h += 4) {
+  // Tahan tampilan logo penuh selama 1.8 detik
+  delay(1800);
+
+  for (int h = 0; h <= 32; h += 2) {
     u8g2.setDrawColor(0);
     u8g2.drawBox(0, 0, 128, h);
     u8g2.drawBox(0, 64 - h, 128, h);
     u8g2.setDrawColor(1);
     u8g2.sendBuffer();
-    delay(20);
+    delay(25);
   }
 }
 
@@ -240,182 +249,146 @@ void tampilkanNotifKalibrasi() {
   delay(1500);
 }
 
-void gambarPipiImut(int gx, int gy) {
-  u8g2.drawBox(14 + gx, 31 + gy, 6, 3);
-  u8g2.drawBox(108 + gx, 31 + gy, 6, 3);
-}
-
-void gambarMulutKotakSenyum(int cx, int cy) {
-  u8g2.drawBox(cx - 8, cy, 3, 3);
-  u8g2.drawBox(cx - 5, cy + 3, 10, 3);
-  u8g2.drawBox(cx + 5, cy, 3, 3);
-}
-
-// 3. WAJAH MOCHI MATA KOTAK (MELIRIK LAMBAT + 4 EKSPRESI)
-void gambarWajahMochiLucu(unsigned long waktu) {
-  int gerakNapasY = ((waktu / 450) % 2 == 0) ? 0 : -2;
+// 3. MATA ROBOT BESAR ALA RUBELL NAV + ELUS SENANG / MARAH
+void gambarMataRobotRubell(unsigned long waktu) {
+  int napasY = ((waktu / 500) % 2 == 0) ? 0 : -1;
   
-  // Siklus melirik lambat: ganti posisi tiap 1.6 detik (1600 ms)
-  int faseLirik = (waktu / 1600) % 4;
-  int geserMataX = 0;
-  int geserKilauX = 0;
+  int faseLirik = (waktu / 1800) % 4;
+  int lirikX = 0;
+  if (faseLirik == 1) lirikX = -8;
+  else if (faseLirik == 3) lirikX = 8;
 
-  if (faseLirik == 1) {
-    geserMataX = -6;  // Melirik ke kiri
-    geserKilauX = -2;
-  } else if (faseLirik == 3) {
-    geserMataX = 6;   // Melirik ke kanan
-    geserKilauX = 5;
-  }
-
-  // KONDISI 1: SEDANG DIELUS (> w <) + HATI PIXEL MELAYANG
+  // KONDISI 1: SEDANG DIELUS (BERGANTIAN SENANG <-> MARAH)
   if (sedangDielus) {
-    int getarX = (waktu / 65) % 2 == 0 ? -2 : 2;
-    int hatiY = 10 - ((waktu / 140) % 7);
+    if (!modeElusMarah) {
+      // --- ELUS 1: EKSPRESI SENANG (Mata Melengkung ^ ^ + Hati) ---
+      int goyangY = ((waktu / 120) % 2 == 0) ? 0 : -2;
+      int hatiY = 16 - ((waktu / 130) % 10);
 
-    u8g2.drawBox(24 + getarX, 15, 8, 4);
-    u8g2.drawBox(32 + getarX, 19, 8, 4);
-    u8g2.drawBox(24 + getarX, 23, 8, 4);
+      u8g2.drawRBox(18, 12 + goyangY, 34, 24, 11);
+      u8g2.setDrawColor(0);
+      u8g2.drawRBox(23, 21 + goyangY, 24, 18, 8);
+      u8g2.setDrawColor(1);
 
-    u8g2.drawBox(96 + getarX, 15, 8, 4);
-    u8g2.drawBox(88 + getarX, 19, 8, 4);
-    u8g2.drawBox(96 + getarX, 23, 8, 4);
+      u8g2.drawRBox(76, 12 + goyangY, 34, 24, 11);
+      u8g2.setDrawColor(0);
+      u8g2.drawRBox(81, 21 + goyangY, 24, 18, 8);
+      u8g2.setDrawColor(1);
 
-    gambarMulutKotakSenyum(64 + getarX, 32);
-    gambarPipiImut(getarX, 1);
+      u8g2.drawBox(60, hatiY, 3, 3);
+      u8g2.drawBox(65, hatiY, 3, 3);
+      u8g2.drawBox(59, hatiY + 2, 10, 3);
+      u8g2.drawBox(61, hatiY + 5, 6, 2);
+      u8g2.drawBox(63, hatiY + 7, 2, 2);
+    } else {
+      // --- ELUS 2: EKSPRESI MARAH (Mata Menyipit Tajam + Simbol Kesal) ---
+      int getarX = ((waktu / 65) % 2 == 0) ? -2 : 2;
 
-    u8g2.drawBox(60 + getarX, hatiY, 3, 3);
-    u8g2.drawBox(65 + getarX, hatiY, 3, 3);
-    u8g2.drawBox(59 + getarX, hatiY + 2, 10, 3);
-    u8g2.drawBox(61 + getarX, hatiY + 5, 6, 2);
-    u8g2.drawBox(63 + getarX, hatiY + 7, 2, 2);
+      u8g2.drawRBox(18 + getarX, 11, 34, 28, 7);
+      u8g2.drawRBox(76 + getarX, 11, 34, 28, 7);
+
+      u8g2.setDrawColor(0);
+      u8g2.drawTriangle(16 + getarX, 8, 54 + getarX, 8, 54 + getarX, 25);
+      u8g2.drawTriangle(74 + getarX, 8, 112 + getarX, 8, 74 + getarX, 25);
+      u8g2.setDrawColor(1);
+
+      if ((waktu / 220) % 2 == 0) {
+        u8g2.drawBox(114, 5, 3, 3);
+        u8g2.drawBox(120, 5, 3, 3);
+        u8g2.drawBox(117, 8, 3, 3);
+        u8g2.drawBox(114, 11, 3, 3);
+        u8g2.drawBox(120, 11, 3, 3);
+      }
+    }
     return;
   } 
 
-  // KONDISI 2: BENSIN HABIS (<= 15%) -> WAJAH PUSING (X _ X) + DISPENSER SPBU
+  // KONDISI 2: BENSIN HABIS (<= 15%) -> MATA SILANG (X X) + DISPENSER SPBU
   if (persenBensin <= 15) {
     int goyangY = ((waktu / 280) % 2 == 0) ? 0 : 1;
     bool kedipAlert = ((waktu / 380) % 2 == 0);
 
-    u8g2.drawLine(10, 13 + goyangY, 22, 25 + goyangY);
-    u8g2.drawLine(22, 13 + goyangY, 10, 25 + goyangY);
-
-    u8g2.drawLine(46, 13 + goyangY, 58, 25 + goyangY);
-    u8g2.drawLine(58, 13 + goyangY, 46, 25 + goyangY);
-
-    u8g2.drawBox(28, 31 + goyangY, 12, 3);
+    for (int i = -1; i <= 1; i++) {
+      u8g2.drawLine(14 + i, 12 + goyangY, 32 + i, 30 + goyangY);
+      u8g2.drawLine(32 + i, 12 + goyangY, 14 + i, 30 + goyangY);
+      u8g2.drawLine(46 + i, 12 + goyangY, 64 + i, 30 + goyangY);
+      u8g2.drawLine(64 + i, 12 + goyangY, 46 + i, 30 + goyangY);
+    }
 
     if (kedipAlert) {
-      u8g2.drawRBox(82, 7, 22, 29, 2);
+      u8g2.drawRBox(84, 7, 22, 29, 2);
       u8g2.setDrawColor(0);
-      u8g2.drawBox(86, 11, 14, 8);
+      u8g2.drawBox(88, 11, 14, 8);
       u8g2.setDrawColor(1);
-      u8g2.drawBox(80, 36, 26, 3);
-      u8g2.drawLine(104, 14, 110, 14);
-      u8g2.drawLine(110, 14, 110, 30);
-      u8g2.drawLine(110, 30, 106, 33);
-      u8g2.drawLine(106, 33, 106, 21);
+      u8g2.drawBox(82, 36, 26, 3);
+      u8g2.drawLine(106, 14, 112, 14);
+      u8g2.drawLine(112, 14, 112, 30);
+      u8g2.drawLine(112, 30, 108, 33);
+      u8g2.drawLine(108, 33, 108, 21);
     }
 
     u8g2.setFont(u8g2_font_6x10_tr);
-    u8g2.drawStr(6, 47, "ISI BENSIN!");
+    u8g2.drawStr(8, 47, "ISI BENSIN!");
     return;
   }
 
-  int gx = geserMataX;
-  int gy = gerakNapasY;
+  // KONDISI 3: 4 EKSPRESI MATA ROBOT RUBELL NAV
+  int gx = lirikX;
+  int gy = napasY;
 
   switch (gayaEkspresi) {
-    case 0: // 1. SENANG (Mata Kotak Melirik Lambat)
+    case 0: // 1. MATA ROBOT NORMAL (Besar, Tebal, Sudut Bulat Halus)
       if (sedangBerkedip) {
-        u8g2.drawBox(26 + gx, 20 + gy, 22, 4);
-        u8g2.drawBox(80 + gx, 20 + gy, 22, 4);
+        u8g2.drawRBox(18 + gx, 23 + gy, 34, 5, 2);
+        u8g2.drawRBox(76 + gx, 23 + gy, 34, 5, 2);
       } else {
-        u8g2.drawRBox(26 + gx, 12 + gy, 22, 18, 3);
-        u8g2.drawRBox(80 + gx, 12 + gy, 22, 18, 3);
-        u8g2.setDrawColor(0);
-        u8g2.drawBox(32 + gx + geserKilauX, 15 + gy, 5, 5);
-        u8g2.drawBox(86 + gx + geserKilauX, 15 + gy, 5, 5);
-        u8g2.setDrawColor(1);
+        u8g2.drawRBox(18 + gx, 9 + gy, 34, 32, 9);
+        u8g2.drawRBox(76 + gx, 9 + gy, 34, 32, 9);
       }
-      gambarMulutKotakSenyum(64 + (gx / 2), 33 + gy);
-      gambarPipiImut(gx / 2, gy);
       break;
 
-    case 1: // 2. MARAH (Mata Kotak Alis Tukik Melirik Lambat)
+    case 1: // 2. MATA PENASARAN / ASIMETRIS
+      if (sedangBerkedip) {
+        u8g2.drawRBox(18 + gx, 23 + gy, 34, 5, 2);
+        u8g2.drawRBox(76 + gx, 23 + gy, 34, 5, 2);
+      } else {
+        u8g2.drawRBox(18 + gx, 7 + gy, 36, 35, 10);
+        u8g2.drawRBox(78 + gx, 16 + gy, 32, 18, 6);
+      }
+      break;
+
+    case 2: // 3. MATA MENANGIS / SEDIH
       {
-        int getarMarah = ((waktu / 90) % 2 == 0) ? -1 : 1;
-        int mx = gx + getarMarah;
-
-        u8g2.drawRBox(26 + mx, 13 + gy, 22, 17, 2);
-        u8g2.drawRBox(80 + mx, 13 + gy, 22, 17, 2);
+        int isakY = ((waktu / 180) % 2 == 0) ? 0 : 1;
+        u8g2.drawRBox(18 + gx, 13 + gy + isakY, 34, 24, 7);
+        u8g2.drawRBox(76 + gx, 13 + gy + isakY, 34, 24, 7);
 
         u8g2.setDrawColor(0);
-        u8g2.drawTriangle(24 + mx, 11 + gy, 50 + mx, 11 + gy, 50 + mx, 21 + gy);
-        u8g2.drawTriangle(78 + mx, 11 + gy, 104 + mx, 11 + gy, 78 + mx, 21 + gy);
+        u8g2.drawTriangle(16 + gx, 10 + gy, 42 + gx, 10 + gy, 16 + gx, 22 + gy);
+        u8g2.drawTriangle(86 + gx, 10 + gy, 112 + gx, 10 + gy, 112 + gx, 22 + gy);
         u8g2.setDrawColor(1);
 
-        u8g2.drawBox(56 + (mx / 2), 37 + gy, 3, 3);
-        u8g2.drawBox(59 + (mx / 2), 34 + gy, 10, 3);
-        u8g2.drawBox(69 + (mx / 2), 37 + gy, 3, 3);
-
-        if ((waktu / 280) % 2 == 0) {
-          u8g2.drawBox(112, 6, 3, 3);
-          u8g2.drawBox(118, 6, 3, 3);
-          u8g2.drawBox(115, 9, 3, 3);
-          u8g2.drawBox(112, 12, 3, 3);
-          u8g2.drawBox(118, 12, 3, 3);
-        }
+        int geserAir = (waktu / 80) % 10;
+        u8g2.drawBox(22 + gx, 38 + geserAir, 4, 5);
+        u8g2.drawBox(102 + gx, 38 + geserAir, 4, 5);
       }
       break;
 
-    case 2: // 3. MENANGIS (Mata Kotak Sedih Melirik Lambat + Air Mata Balok)
-      {
-        int isakY = ((waktu / 170) % 2 == 0) ? 0 : 1;
-        int getarTangis = ((waktu / 100) % 2 == 0) ? -1 : 1;
-        int tx = gx + getarTangis;
-        int ty = gy + isakY;
-
-        u8g2.drawRBox(26 + tx, 17 + ty, 22, 11, 2);
-        u8g2.drawRBox(80 + tx, 17 + ty, 22, 11, 2);
-
-        u8g2.drawLine(25 + tx, 14 + ty, 44 + tx, 10 + ty);
-        u8g2.drawLine(103 + tx, 14 + ty, 84 + tx, 10 + ty);
-
-        int geserAir = (waktu / 75) % 12;
-        for (int y = 28 + geserAir; y <= 46; y += 6) {
-          u8g2.drawBox(28 + tx, y, 3, 4);
-          u8g2.drawBox(43 + tx, y + 2, 3, 4);
-          u8g2.drawBox(82 + tx, y + 2, 3, 4);
-          u8g2.drawBox(97 + tx, y, 3, 4);
-        }
-
-        u8g2.drawBox(57 + (tx / 2), 35 + ty, 14, 3);
-        u8g2.drawBox(55 + (tx / 2), 38 + ty, 3, 3);
-        u8g2.drawBox(70 + (tx / 2), 38 + ty, 3, 3);
-      }
-      break;
-
-    case 3: // 4. TIDUR (Mata Kotak Terpejam Damai + Zzz Melayang)
+    case 3: // 4. MATA TIDUR / SANTAI (Zzz)
       {
         int faseZ = (waktu / 550) % 3;
-
-        u8g2.drawBox(26, 21 + gy, 22, 4);
-        u8g2.drawBox(80, 21 + gy, 22, 4);
-
-        int mulutS = ((waktu / 700) % 2 == 0) ? 5 : 3;
-        u8g2.drawFrame(62, 33 + gy, mulutS, mulutS);
-        gambarPipiImut(0, gy);
+        u8g2.drawRBox(18, 22 + gy, 34, 6, 3);
+        u8g2.drawRBox(76, 22 + gy, 34, 6, 3);
 
         u8g2.setFont(u8g2_font_5x8_tr);
-        u8g2.drawStr(104, 18 - (faseZ * 2), "z");
+        u8g2.drawStr(106, 17 - (faseZ * 2), "z");
         if (faseZ >= 1) {
           u8g2.setFont(u8g2_font_6x10_tr);
-          u8g2.drawStr(111, 13 - (faseZ * 2), "Z");
+          u8g2.drawStr(113, 12 - (faseZ * 2), "Z");
         }
         if (faseZ >= 2) {
           u8g2.setFont(u8g2_font_6x12_tr);
-          u8g2.drawStr(119, 9, "Z");
+          u8g2.drawStr(120, 8, "Z");
         }
       }
       break;
