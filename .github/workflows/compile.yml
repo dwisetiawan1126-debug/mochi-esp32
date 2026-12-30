@@ -1,29 +1,51 @@
-name: Compile ESP32-C3
-on: [push]
+name: Compile ESP32-C3 Firmware
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: arduino/setup-arduino-cli@v2
-      - name: Install ESP32 dan Library
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 Core & Libraries
         run: |
-          HOST="espressif.github.io"
           arduino-cli config init
-          arduino-cli config add board_manager.additional_urls "https://${HOST}/arduino-esp32/package_esp32_index.json"
+          arduino-cli config add board_manager.additional_urls https://github.io
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32
+          arduino-cli core install esp32:esp32@2.0.17
           arduino-cli lib install "U8g2"
           arduino-cli lib install "ChronosESP32"
           arduino-cli lib install "NimBLE-Arduino"
           arduino-cli lib install "ESP32Time"
-      - name: Compile ke BIN
+
+      - name: Compile Sketch to BIN
         run: |
-          arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir ./build .
-      - name: Buat Release BIN
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create "v1.${{ github.run_number }}" ./build/*.bin --title "Firmware Mochi #${{ github.run_number }}" --notes "Siap flash"
+          mkdir -p build_output
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashSize=4M \
+            --output-dir build_output \
+            mochi-esp32.ino
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mochi-esp32-bin
+          path: build_output/*.bin
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Firmware Build #${{ github.run_number }}
+          files: build_output/*.bin
